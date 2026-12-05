@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { empresasAdmin, urlPortal } from "../lib/empresa";
 import { diaLargo } from "../lib/cuenta";
+import { TARIFAS_INICIALES, precioEmpresa, usd, type Tramo } from "../lib/tarifas";
 
 const COLOR: Record<string, string> = { activa: "#1f7a4d", pendiente: "#b37a00", suspendida: "#b3261e", rechazada: "#777" };
 const sumarDias = (iso: string | null, d: number) => new Date(Math.max(Date.now(), iso ? Date.parse(iso) : 0) + d * 86400000).toISOString();
 
-export default function AdminEmpresas() {
+export default function AdminEmpresas({ tarifas, descuentoAnual }: { tarifas?: Tramo[]; descuentoAnual?: number }) {
+  const t = tarifas?.length ? tarifas : TARIFAS_INICIALES, desc = descuentoAnual ?? 15;
   const [lista, setLista] = useState<any[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cargar = (p?: Record<string, unknown>) => empresasAdmin(p).then(setLista).catch((e) => setError(e.message));
@@ -28,6 +30,9 @@ export default function AdminEmpresas() {
             <span className="text-[12px] font-semibold uppercase" style={{ color: COLOR[e.estado] }}>{e.estado}</span>
           </div>
           <p className="text-[13px]">{e.miembros} usuarios de {e.usuarios_max}{e.dominio_email ? ` + todo @${e.dominio_email}` : ""} · {e.puntos} puntos · {e.activo_hasta ? `vigente hasta el ${diaLargo(e.activo_hasta)}` : "sin vigencia"}</p>
+          {(() => { const p = precioEmpresa(Number(e.usuarios_max) || 1, t, desc); return (
+            <p className="text-[13px]">Tarifa por {e.usuarios_max} usuarios: <b className="num">{usd(p.mes)}/mes</b> <span className="text-tenue">({usd(p.tramo.usd)} c/u) · trimestre {usd(p.trimestre)} · año {usd(p.anio)}</span></p>
+          ); })()}
           {e.nota && <p className="text-[12px] text-tenue">Nota: {e.nota}</p>}
           <div className="flex flex-wrap gap-2">
             {e.estado !== "activa" && <button className="px-3 py-1.5 rounded-lg bg-acento text-acento-texto font-semibold" onClick={() => cargar({ id: e.id, estado: "activa", activo_hasta: e.activo_hasta && Date.parse(e.activo_hasta) > Date.now() ? e.activo_hasta : sumarDias(null, 30) })}>Activar (30 días)</button>}

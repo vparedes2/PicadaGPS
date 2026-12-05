@@ -5,13 +5,14 @@ import { admin, pesos, NOMBRE_DOLAR } from "../lib/cuenta";
 import Simulador from "./Simulador";
 import { RegistroCambios } from "./Novedades";
 import AdminEmpresas from "./AdminEmpresas";
+import { TARIFAS_INICIALES, precioEmpresa, rangoTramo, usd, type Tramo } from "../lib/tarifas";
 
 interface CuentaAdm {
   user_id: string; email: string; nombre: string | null; rol: string; creado: string; prueba_hasta: string;
   activo_hasta: string | null; plan: string | null; bloqueado: boolean; nota: string | null; ultimo_ingreso: string | null; camino_sugerido?: boolean;
 }
 interface Pago { id: string; user_id: string; plan: string; meses: number; usd: number; ars: number; cotizacion: number; tipo_dolar: string; medio: string; estado: string; creado: string; mp_payment_id: string | null }
-interface Config { dias_prueba: number; trimestral_usd: number; anual_usd: number; tipo_dolar: string; whatsapp: string; limite_dispositivos: number }
+interface Config { dias_prueba: number; trimestral_usd: number; anual_usd: number; tipo_dolar: string; whatsapp: string; limite_dispositivos: number; tarifas_empresa?: Tramo[]; empresa_descuento_anual?: number }
 interface Disp { user_id: string; dispositivo: string; nombre: string | null; creado: string; ultimo: string }
 
 const ahora = () => Date.now();
@@ -129,12 +130,73 @@ function FilaUsuario({ c, pagos, disps, onCambio, onPago, onDisps }: { c: Cuenta
   );
 }
 
+/** Tarifas del Plan Empresa: tramos por cantidad de usuarios y una calculadora para cotizar */
+function TarifasEmpresa({ config, onGuardado }: { config: Config; onGuardado: (c: Config) => void }) {
+  const [t, setT] = useState<Tramo[]>(config.tarifas_empresa?.length ? config.tarifas_empresa : TARIFAS_INICIALES);
+  const [desc, setDesc] = useState(config.empresa_descuento_anual ?? 15);
+  const [n, setN] = useState(15);
+  const [msj, setMsj] = useState<string | null>(null);
+  const cambiar = (i: number, k: keyof Tramo, v: string) => setT(t.map((x, j) => (j === i ? { ...x, [k]: v === "" ? (k === "hasta" ? 0 : 0) : Number(v) } : x)));
+  const agregar = () => {
+    const ult = t[t.length - 1], previo = t.length > 1 ? (t[t.length - 2].hasta ?? 0) : 0;
+    setT([...t.slice(0, -1), { hasta: previo + 25, usd: ult.usd }, { hasta: null, usd: Math.max(0.5, Math.round((ult.usd - 0.5) * 100) / 100) }]);
+  };
+  const quitar = (i: number) => { if (t.length <= 1) return; const nt = t.filter((_, j) => j !== i); nt[nt.length - 1] = { ...nt[nt.length - 1], hasta: null }; setT(nt); };
+  const guardar = async () => {
+    setMsj(null);
+    try { const r = await admin<{ config: Config }>("config", { tarifas_empresa: t, empresa_descuento_anual: desc }); onGuardado(r.config); setMsj("Tarifas guardadas."); }
+    catch (e) { setMsj((e as Error).message); }
+  };
+  const p = precioEmpresa(n, t, desc);
+  return (
+    <div className="rounded-lg border border-linea bg-panel p-3 flex flex-col gap-3">
+      <div>
+        <h3 className="font-semibold text-[15px]">Tarifas para empresas</h3>
+        <p className="text-[12px] text-tenue">Precio por usuario por mes según la cantidad de usuarios contratados. Todos los usuarios de la empresa pagan el precio de su tramo.</p>
+      </div>
+      <table className="w-full text-[14px]">
+        <thead><tr className="text-[12px] text-tenue text-left"><th className="font-normal pb-1">Hasta (usuarios)</th><th className="font-normal pb-1">US$ por usuario/mes</th><th /></tr></thead>
+        <tbody>
+          {t.map((x, i) => (
+            <tr key={i}>
+              <td className="py-1 pr-2">
+                {x.hasta == null
+                  ? <span className="text-tenue">{(i ? (t[i - 1].hasta ?? 0) + 1 : 1)} o más</span>
+                  : <input type="number" min={1} value={x.hasta} onChange={(e) => cambiar(i, "hasta", e.target.value)} className="w-24 px-2 py-1.5 rounded-md border border-linea bg-fondo text-right num" />}
+              </td>
+              <td className="py-1 pr-2"><input type="number" min={0} step={0.5} value={x.usd} onChange={(e) => cambiar(i, "usd", e.target.value)} className="w-24 px-2 py-1.5 rounded-md border border-linea bg-fondo text-right num" /></td>
+              <td className="py-1 text-right">{t.length > 1 && <button onClick={() => quitar(i)} className="text-[12px] text-tenue underline">quitar</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button onClick={agregar} className="self-start text-[13px] underline">+ Agregar tramo</button>
+      <label className="flex items-center justify-between gap-3 text-[14px]">Descuento por pago anual (%)
+        <input type="number" min={0} max={50} value={desc} onChange={(e) => setDesc(Number(e.target.value))} className="w-24 px-2 py-1.5 rounded-md border border-linea bg-fondo text-right num" />
+      </label>
+      <div className="rounded-md bg-fondo border border-linea p-2.5 flex flex-col gap-1.5 text-[14px]">
+        <label className="flex items-center justify-between gap-3">Calcular para
+          <span className="flex items-center gap-1.5"><input type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} className="w-20 px-2 py-1 rounded-md border border-linea bg-panel text-right num" /> usuarios</span>
+        </label>
+        <p className="text-[12px] text-tenue">Tramo: {rangoTramo(t, t.indexOf(p.tramo))} · {usd(p.tramo.usd)} por usuario/mes</p>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div><p className="text-[11px] text-tenue">Por mes</p><p className="font-semibold num">{usd(p.mes)}</p></div>
+          <div><p className="text-[11px] text-tenue">Trimestre</p><p className="font-semibold num">{usd(p.trimestre)}</p></div>
+          <div><p className="text-[11px] text-tenue">Año ({desc}% menos)</p><p className="font-semibold num">{usd(p.anio)}</p></div>
+        </div>
+      </div>
+      <button onClick={guardar} className="py-2.5 rounded-lg bg-acento text-acento-texto font-semibold">Guardar tarifas</button>
+      {msj && <p className="text-[13px]">{msj}</p>}
+    </div>
+  );
+}
+
 function Precios({ config, onGuardado }: { config: Config; onGuardado: (c: Config) => void }) {
   const [c, setC] = useState(config);
   const [msj, setMsj] = useState<string | null>(null);
   const guardar = async () => {
     setMsj(null);
-    try { const r = await admin<{ config: Config }>("config", { ...c }); onGuardado(r.config); setMsj("Guardado."); }
+    try { const { tarifas_empresa: _t, empresa_descuento_anual: _d, ...resto } = c; const r = await admin<{ config: Config }>("config", resto); onGuardado(r.config); setMsj("Guardado."); }
     catch (e) { setMsj((e as Error).message); }
   };
   const campo = (k: keyof Config, etiqueta: string) => (
@@ -345,7 +407,7 @@ export default function Admin({ onCerrar }: { onCerrar: () => void }) {
               ))}
             </div>
             {pestana === "cambios" && <RegistroCambios />}
-            {pestana === "empresas" && <AdminEmpresas />}
+            {pestana === "empresas" && <AdminEmpresas tarifas={d.config.tarifas_empresa} descuentoAnual={d.config.empresa_descuento_anual} />}
             {pestana === "simulador" && <Simulador whatsapp={d.config?.whatsapp} />}
             {pestana === "estadísticas" && est && <Estadisticas e={est} alVer={(f) => { setFiltro(f); setPestana("usuarios"); }} />}
             {pestana === "usuarios" && (
@@ -392,7 +454,7 @@ export default function Admin({ onCerrar }: { onCerrar: () => void }) {
                 </table>
               </div>
             )}
-            {pestana === "precios" && <Precios config={d.config} onGuardado={(config) => setD({ ...d, config })} />}
+            {pestana === "precios" && <div className="flex flex-col gap-3"><Precios config={d.config} onGuardado={(config) => setD({ ...d, config })} /><TarifasEmpresa config={d.config} onGuardado={(config) => setD({ ...d, config })} /></div>}
           </>
         )}
       </div>

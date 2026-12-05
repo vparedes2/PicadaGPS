@@ -329,6 +329,12 @@ export const TECNICO: Record<string, [string, string][]> = {
       "Correos propios: contacto@picadagps.ar en la presentación, el pie y las preguntas frecuentes; empresas@picadagps.ar en Plan Empresa, el portal de empresas y el simulador"
     ]
   ],
+  "2026-12-05": [
+    [
+      "17:10",
+      "Administración › Precios: tarifas del Plan Empresa por tramos de usuarios (US$ por usuario por mes, descuento anual) con calculadora; en Empresas se muestra la tarifa según el máximo de usuarios. Columnas tarifas_empresa y empresa_descuento_anual en picada_config"
+    ],
+  ],
   "2026-11-25": [
     [
       "20:40",

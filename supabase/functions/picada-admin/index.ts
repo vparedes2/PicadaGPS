@@ -7,7 +7,7 @@
 //   confirmar_pago {pago_id}                 → aprueba un pedido hecho por WhatsApp y extiende el plan
 //   rechazar_pago  {pago_id}
 //   liberar_dispositivo {user_id, dispositivo} → libera un teléfono de la cuenta
-//   config     {dias_prueba, trimestral_usd, anual_usd, tipo_dolar, whatsapp, limite_dispositivos}
+//   config     {dias_prueba, trimestral_usd, anual_usd, tipo_dolar, whatsapp, limite_dispositivos, tarifas_empresa, empresa_descuento_anual}
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -120,6 +120,15 @@ Deno.serve(async (req) => {
       if (b.anual_usd != null && Number(b.anual_usd) > 0) c.anual_usd = Number(b.anual_usd);
       if (b.tipo_dolar && TIPOS_DOLAR.includes(b.tipo_dolar)) c.tipo_dolar = b.tipo_dolar;
       if (b.limite_dispositivos != null) { const n = Math.round(Number(b.limite_dispositivos)); if (n >= 1 && n <= 10) c.limite_dispositivos = n; }
+      // Tarifas para empresas: tramos por cantidad de usuarios, US$ por usuario por mes. El último tramo va sin tope (hasta: null)
+      if (Array.isArray(b.tarifas_empresa)) {
+        const t = b.tarifas_empresa.slice(0, 12).map((x: any) => ({ hasta: x?.hasta == null || x.hasta === "" ? null : Math.round(Number(x.hasta)), usd: Math.round(Number(x?.usd) * 100) / 100 }));
+        const ok = t.length > 0 && t.every((x: any, i: number) => Number.isFinite(x.usd) && x.usd > 0 && x.usd < 1000 &&
+          (i === t.length - 1 ? x.hasta === null : Number.isFinite(x.hasta) && x.hasta >= 1 && (i === 0 || x.hasta > t[i - 1].hasta)));
+        if (!ok) return json({ error: "Revisá los tramos: cada uno con más usuarios que el anterior, precio mayor a 0 y el último sin tope." }, 400);
+        c.tarifas_empresa = t;
+      }
+      if (b.empresa_descuento_anual != null) { const d = Number(b.empresa_descuento_anual); if (d >= 0 && d <= 50) c.empresa_descuento_anual = d; }
       if (b.whatsapp != null) { const w = String(b.whatsapp).replace(/\D/g, ""); if (w.length >= 10 && w.length <= 15) c.whatsapp = w; }
       const { data, error } = await db.from("picada_config").update(c).eq("id", 1).select().single();
       if (error) throw error;
