@@ -3,11 +3,12 @@ import { Search, Satellite, Map as MapaIcono, Star, Clock, WifiOff, Info, Factor
 import { compartirWhatsApp } from "./lib/compartir";
 import Mapa from "./components/Mapa";
 import PuntoNuevo, { enviarCola, puntosEnCola } from "./components/PuntoNuevo";
-import { urlPortal } from "./lib/empresa";
+import { urlPortal, leerCoordenadas } from "./lib/empresa";
 import Ficha from "./components/Ficha";
 import { useDatos, cargarDetectados, esPozo, nombreDe, type Datos, type Pozo, type Instalacion } from "./lib/datos";
 import { buscarPorPartes, buscarAreas } from "./lib/buscar";
-import { rutaMasCercana } from "./lib/geo";
+import { rutaMasCercana, distM } from "./lib/geo";
+import { enlaceWaze, enlaceGoogle } from "./lib/navegar";
 import { zonaUrbana } from "./lib/urbano";
 import type { Linea } from "./components/Mapa";
 import { veCaminoSugerido } from "./lib/recorrido";
@@ -148,6 +149,21 @@ export default function App({ acceso }: { acceso: Acceso }) {
   const favs = useLista("picadagps.favoritos", 100);
   const recs = useLista("picadagps.recientes", 30);
 
+  // Coordenadas escritas en el buscador: «-38.340335,-68.251576», «-38,3403 -68,2515», «38°20'25" S 68°15'05" O»
+  const coord = useMemo(() => {
+    const t = q.trim();
+    if (t.length < 7 || /[a-mp-rt-vx-z]/i.test(t.replace(/[NSEOW]/gi, ""))) return null;
+    const r = leerCoordenadas(t);
+    return r ? { lat: r[0], lon: r[1] } : null;
+  }, [q]);
+  const cercanos = useMemo(() => {
+    if (!coord || !datos) return [];
+    const todos: (Pozo | Instalacion)[] = [...datos.pozos, ...datos.instalaciones];
+    return todos.map((p) => ({ p, d: distM(coord.lat, coord.lon, p.lat, p.lon) })).sort((a, b) => a.d - b.d).slice(0, 5);
+  }, [coord, datos]);
+  const [punto, setPunto] = useState<{ lat: number; lon: number } | null>(null);
+  const verPunto = () => { if (!coord) return; setSel(null); setPunto(coord); setCentrar({ lat: coord.lat, lon: coord.lon, zoom: 15, n: Date.now() }); };
+
   const resultados = useMemo(() => {
     if (!datos || q.trim().length < 2) return [];
     return buscarPorPartes(datos.indice, q, 40).map((i) => (i < datos.pozos.length ? datos.pozos[i] : datos.instalaciones[i - datos.pozos.length]));
@@ -217,6 +233,7 @@ export default function App({ acceso }: { acceso: Acceso }) {
   }, [datos]);
 
   const elegir = (k: string, volar = true) => {
+    setPunto(null);
     if (!datos) return;
     const y = datos.porClave.get(k);
     if (!y) return;
@@ -261,7 +278,7 @@ export default function App({ acceso }: { acceso: Acceso }) {
           <label className="relative block">
             <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-tenue" />
             <input
-              value={q} onChange={(e) => setQ(e.target.value)} placeholder={datos ? "Sigla, pad, área u operadora: lach 419, bds, orejano…" : "Cargando pozos…"}
+              value={q} onChange={(e) => setQ(e.target.value)} placeholder={datos ? "Sigla, pad, área, operadora o coordenadas: lach 419, orejano, -38.34,-68.25" : "Cargando pozos…"}
               disabled={!datos} inputMode="search" autoCorrect="off" autoCapitalize="off" spellCheck={false}
               className="w-full pl-10 pr-10 py-3 rounded-xl border border-linea bg-panel text-[16px] outline-none focus:border-acento" aria-label="Buscar pozo o instalación" />
             {q && <button onClick={() => setQ("")} aria-label="Borrar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5"><X className="w-5 h-5 text-tenue" /></button>}
@@ -270,7 +287,26 @@ export default function App({ acceso }: { acceso: Acceso }) {
         <div className="flex-1 overflow-y-auto p-3">
           {!datos ? <p className="text-[14px] text-tenue">Cargando los datos en el teléfono…</p>
             : q.trim().length >= 2 ? (
-              resultados.length || areasHalladas.length || yacHallados.length ? (
+              coord ? (
+                <div className="flex flex-col gap-2">
+                  <section className="rounded-lg border border-acento bg-panel p-3 flex flex-col gap-2">
+                    <p className="flex items-center gap-2 text-[15px] font-semibold"><Crosshair className="w-4 h-4 text-acento" /> Coordenada <span className="num font-normal">{coord.lat.toFixed(6)}, {coord.lon.toFixed(6)}</span></p>
+                    <div className="grid grid-cols-3 gap-2 text-[14px] font-semibold text-center">
+                      <button onClick={verPunto} className="py-2 rounded-lg bg-acento text-acento-texto">Ver en el mapa</button>
+                      <a href={enlaceWaze(coord.lat, coord.lon)} target="_blank" rel="noopener" className="py-2 rounded-lg border border-linea">Waze</a>
+                      <a href={enlaceGoogle(coord.lat, coord.lon)} target="_blank" rel="noopener" className="py-2 rounded-lg border border-linea">Google Maps</a>
+                    </div>
+                  </section>
+                  {cercanos.length > 0 && (
+                    <>
+                      <p className="text-[12px] text-tenue px-1">Lo más cercano a ese punto (en línea recta):</p>
+                      <ul className="rounded-lg border border-linea bg-panel divide-y divide-linea">
+                        {cercanos.map(({ p, d }) => <Fila key={p.k} x={p} onClick={() => elegir(p.k)} derecha={<span className="num text-[13px] text-tenue px-3 shrink-0">{d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toLocaleString("es-AR", { maximumFractionDigits: 1 })} km`}</span>} />)}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              ) : resultados.length || areasHalladas.length || yacHallados.length ? (
                 <div className="flex flex-col gap-2">
                   {areasHalladas.length > 0 && (
                     <ul className="rounded-lg border border-linea bg-panel divide-y divide-linea">
@@ -318,7 +354,7 @@ export default function App({ acceso }: { acceso: Acceso }) {
 
       <main className="order-1 md:order-2 relative flex-1 min-h-0">
         {datos && (
-          <Mapa datos={datos} seleccion={x ? { lat: x.lat, lon: x.lon } : null} linea={linea}
+          <Mapa datos={datos} seleccion={x ? { lat: x.lat, lon: x.lon } : punto} linea={linea}
             yo={yo} satelite={satelite} onElegir={(k) => elegir(k, false)} centrarEn={centrar} detectados={verDetectados ? detectados : null} />
         )}
         <div className="absolute left-3 top-3 flex flex-col gap-2 z-10">

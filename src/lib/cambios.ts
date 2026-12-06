@@ -6,6 +6,15 @@
 export interface Version { version: string; fecha: string; titulo: string; usuario: string[] }
 export const VERSIONES: Version[] = [
   {
+    "version": "1.6",
+    "fecha": "2026-12-06",
+    "titulo": "Buscar por coordenadas",
+    "usuario": [
+      "En el buscador se pueden pegar coordenadas, como -38.340335,-68.251576 (también con espacio, con coma decimal o en grados, minutos y segundos): muestra el punto en el mapa, lo abre en Waze o Google Maps y lista los pozos e instalaciones más cercanos.",
+      "El mapa muestra el número de cada ruta (RP 7, RN 22) sobre la línea."
+    ]
+  },
+  {
     "version": "1.5",
     "fecha": "2026-11-15",
     "titulo": "Logo de la empresa",
@@ -328,6 +337,12 @@ export const TECNICO: Record<string, [string, string][]> = {
       "16:00",
       "Correos propios: contacto@picadagps.ar en la presentación, el pie y las preguntas frecuentes; empresas@picadagps.ar en Plan Empresa, el portal de empresas y el simulador"
     ]
+  ],
+  "2026-12-06": [
+    [
+      "09:30",
+      "Buscador: acepta coordenadas (-38.340335,-68.251576, con o sin espacio, con coma decimal o en grados, minutos y segundos). Muestra el punto con Ver en el mapa, Waze y Google Maps, y los 5 pozos o instalaciones más cercanos"
+    ],
   ],
   "2026-12-05": [
     [
