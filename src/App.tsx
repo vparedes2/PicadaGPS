@@ -5,6 +5,7 @@ import Mapa from "./components/Mapa";
 import PuntoNuevo, { enviarCola, puntosEnCola } from "./components/PuntoNuevo";
 import { urlPortal, leerCoordenadas } from "./lib/empresa";
 import Ficha from "./components/Ficha";
+import Accesos from "./components/Accesos";
 import { useDatos, cargarDetectados, esPozo, nombreDe, type Datos, type Pozo, type Instalacion } from "./lib/datos";
 import { buscarPorPartes, buscarAreas } from "./lib/buscar";
 import { rutaMasCercana, distM } from "./lib/geo";
@@ -221,6 +222,8 @@ export default function App({ acceso }: { acceso: Acceso }) {
     cargarDetectados().then((d) => setDetectados(d ?? { type: "FeatureCollection", features: [] }));
   }, [acceso.rol, verDetectados, detectados]);
   useEffect(() => { setLinea(salida ? { desde: { lat: salida.lat, lon: salida.lon }, tipo: "ruta", n: 0 } : null); }, [salida]);
+  // Otra coordenada en el buscador: se borra el recorrido sugerido de la anterior
+  useEffect(() => { if (!sel) setLinea(null); }, [coord?.lat, coord?.lon]);
 
   // Enlace compartido (?p=clave): abre ese pozo apenas están los datos. Se guarda por si antes tiene que entrar con Google.
   useEffect(() => {
@@ -297,6 +300,11 @@ export default function App({ acceso }: { acceso: Acceso }) {
                       <a href={enlaceGoogle(coord.lat, coord.lon)} target="_blank" rel="noopener" className="py-2 rounded-lg border border-linea">Google Maps</a>
                     </div>
                   </section>
+                  {veCaminoSugerido(acceso) && !zonaUrbana(coord.lat, coord.lon) && (
+                    <Accesos datos={datos} lat={coord.lat} lon={coord.lon} clave={`${coord.lat},${coord.lon}`} lugar="punto"
+                      rutaRecta={rutaMasCercana(coord.lat, coord.lon, datos.rutas)}
+                      onLinea={(desde, tipo, traza) => { setSel(null); setPunto(coord); setLinea({ desde, tipo, n: Date.now(), traza }); }} />
+                  )}
                   {cercanos.length > 0 && (
                     <>
                       <p className="text-[12px] text-tenue px-1">Lo más cercano a ese punto (en línea recta):</p>

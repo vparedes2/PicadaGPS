@@ -340,6 +340,10 @@ export const TECNICO: Record<string, [string, string][]> = {
   ],
   "2026-12-07": [
     [
+      "15:30",
+      "Posibles accesos por camino también para una coordenada buscada (mismo permiso que en la ficha). El bloque pasó a su propio componente Accesos.tsx, compartido por la ficha y el buscador"
+    ],
+    [
       "15:20",
       "Coordenadas: acepta más variantes de comillas que ponen los teclados del teléfono (‘ “ „) y grados, minutos y segundos sin símbolos (37 28 30.1 S 69 09 25.9 W)"
     ],
