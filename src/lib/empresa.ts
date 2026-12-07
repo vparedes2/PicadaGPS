@@ -72,7 +72,7 @@ const valido = (p: PuntoNuevo) => Number.isFinite(p.lat) && Number.isFinite(p.lo
  * Toda la zona está en el hemisferio sur y al oeste, así que sin letra se toman como S y O.
  */
 export function leerCoordenadas(t: string): [number, number] | null {
-  const txt = t.trim().replace(/[′’´`]/g, "'").replace(/[″“”]/g, '"').replace(/''/g, '"').replace(/º|˚/g, "°");
+  const txt = t.trim().replace(/[′‘’‛´`]/g, "'").replace(/[″“”„‟]/g, '"').replace(/''/g, '"').replace(/º|˚|°/g, "°").replace(/\u00a0/g, " ");
   let par: [number, number] | null = null;
   if (/[°'"]/.test(txt) || /\b[NSEOW]\b/i.test(txt.replace(/\d/g, " "))) {
     // grados, minutos y segundos (o grados y minutos)
@@ -85,6 +85,13 @@ export function leerCoordenadas(t: string): [number, number] | null {
       if (vals.length === 2) break;
     }
     if (vals.length === 2) par = [vals[0], vals[1]];
+  }
+  if (!par) {
+    // Sin símbolos: «37 28 30.1 S 69 09 25.9 W» (6 números) o «37 28.502 S 69 9.432 W» (4 números)
+    const n = (txt.replace(/[°'"NSEOW,;]/gi, " ").match(/\d+(?:[.,]\d+)?/g) ?? []).map(num);
+    const sinSigno = !/-/.test(txt);
+    if (sinSigno && n.length === 6 && n[1] < 60 && n[4] < 60 && n[2] < 60 && n[5] < 60) par = [-(n[0] + n[1] / 60 + n[2] / 3600), -(n[3] + n[4] / 60 + n[5] / 3600)];
+    else if (sinSigno && n.length === 4 && n[1] < 60 && n[3] < 60 && n.every((v, i) => i % 2 === 0 ? Number.isInteger(v) : true) && /[NSEOW°']/i.test(txt)) par = [-(n[0] + n[1] / 60), -(n[2] + n[3] / 60)];
   }
   if (!par) {
     const m = txt.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);

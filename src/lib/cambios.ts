@@ -338,6 +338,12 @@ export const TECNICO: Record<string, [string, string][]> = {
       "Correos propios: contacto@picadagps.ar en la presentación, el pie y las preguntas frecuentes; empresas@picadagps.ar en Plan Empresa, el portal de empresas y el simulador"
     ]
   ],
+  "2026-12-07": [
+    [
+      "15:20",
+      "Coordenadas: acepta más variantes de comillas que ponen los teclados del teléfono (‘ “ „) y grados, minutos y segundos sin símbolos (37 28 30.1 S 69 09 25.9 W)"
+    ],
+  ],
   "2026-12-06": [
     [
       "09:30",
